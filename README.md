@@ -22,6 +22,10 @@ lib/
     approvals/          Approval and parameter preview UI
 ```
 
+## Design
+
+- [ADR-001: Tool permissions, run states and caps](docs/adr/ADR-001-tool-safety-policy.md)
+
 ## Run it
 
 Built with Flutter 3.50.4 (stable).
