@@ -1,68 +1,43 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_services.dart';
+import 'startup_cubit.dart';
 
-typedef OpenServices = Future<AppServices> Function({bool setAsideOldLog});
+/// Shows [builder] once the app's data is open.
+class StartupScreen extends StatelessWidget {
+  const StartupScreen({required this.builder, super.key});
 
-/// Opens the app's data, then shows [builder]. No run can start without a log.
-class StartupScreen extends StatefulWidget {
-  const StartupScreen({
-    required this.openServices,
-    required this.builder,
-    super.key,
-  });
-
-  final OpenServices openServices;
   final Widget Function(AppServices services) builder;
 
   @override
-  State<StartupScreen> createState() => _StartupScreenState();
-}
-
-class _StartupScreenState extends State<StartupScreen> {
-  late Future<AppServices> _services = widget.openServices();
-
-  void _retry({bool setAsideOldLog = false}) {
-    setState(() {
-      _services = widget.openServices(setAsideOldLog: setAsideOldLog);
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return FutureBuilder(
-      future: _services,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(
-                semanticsLabel: 'Opening the log',
-              ),
-            ),
-          );
-        }
-        if (snapshot.data case final services?) {
-          return widget.builder(services);
-        }
-        return snapshot.error is FormatException
-            ? _Problem(
-                title: 'The log has been changed or damaged',
-                explanation:
-                    'StepGate checks its log at every start, and this one does '
-                    'not match its own record. You can keep it as an old file '
-                    'and start a new log.',
-                action: 'Start a new log',
-                onAction: () => _retry(setAsideOldLog: true),
-              )
-            : _Problem(
-                title: 'The log could not be opened',
-                explanation:
-                    'StepGate does not run without a log. Check that the '
-                    'device has free storage, then try again.',
-                action: 'Try again',
-                onAction: _retry,
-              );
+    final startup = context.read<StartupCubit>();
+    return BlocBuilder<StartupCubit, StartupState>(
+      builder: (context, state) => switch (state) {
+        StartupInProgress() => const Scaffold(
+          body: Center(
+            child: CircularProgressIndicator(semanticsLabel: 'Opening the log'),
+          ),
+        ),
+        StartupReady(:final services) => builder(services),
+        StartupLogChanged() => _Problem(
+          title: 'The log has been changed or damaged',
+          explanation:
+              'StepGate checks its log at every start, and this one does not '
+              'match its own record. You can keep it as an old file and start '
+              'a new log.',
+          action: 'Start a new log',
+          onAction: () => startup.open(setAsideOldLog: true),
+        ),
+        StartupLogUnavailable() => _Problem(
+          title: 'The log could not be opened',
+          explanation:
+              'StepGate does not run without a log. Check that the device has '
+              'free storage, then try again.',
+          action: 'Try again',
+          onAction: startup.open,
+        ),
       },
     );
   }

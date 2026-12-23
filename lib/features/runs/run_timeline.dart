@@ -11,15 +11,19 @@ class RunTimeline extends StatelessWidget {
     required this.run,
     required this.describe,
     required this.onUndo,
+    this.undoing = const {},
     super.key,
   });
 
-  final AgentRun run;
+  final RunSnapshot run;
 
   /// Returns a tool's description, or null if there is no such tool.
   final String? Function(String toolName) describe;
 
   final void Function(int number) onUndo;
+
+  /// Steps whose undo button is off, because the undo is running.
+  final Set<int> undoing;
 
   @override
   Widget build(BuildContext context) {
@@ -32,9 +36,10 @@ class RunTimeline extends StatelessWidget {
             step: step,
             title: describe(step.toolName) ?? 'Unknown tool',
             isLast: step == steps.last && !planning,
-            onUndo: run.state.isFinal && step.canUndo
-                ? () => onUndo(step.number)
-                : null,
+            canUndo: run.state.isFinal && step.canUndo,
+            onUndo: undoing.contains(step.number)
+                ? null
+                : () => onUndo(step.number),
           ),
         if (planning)
           const _TrackRow(
@@ -55,12 +60,14 @@ class _StepRow extends StatelessWidget {
     required this.step,
     required this.title,
     required this.isLast,
+    required this.canUndo,
     required this.onUndo,
   });
 
   final RunStep step;
   final String title;
   final bool isLast;
+  final bool canUndo;
   final VoidCallback? onUndo;
 
   @override
@@ -93,7 +100,7 @@ class _StepRow extends StatelessWidget {
             ),
             // While the call waits, the approval panel shows its arguments.
             if (!needsUser) _Details(step: step),
-            if (onUndo case final onUndo?)
+            if (canUndo)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: OutlinedButton(

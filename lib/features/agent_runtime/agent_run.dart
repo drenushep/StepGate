@@ -1,21 +1,21 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
-import 'package:flutter/foundation.dart';
 
 import '../../core/audit/audit.dart';
 import '../../core/security/security.dart';
 import 'guarded_executor.dart';
 import 'permission_gate.dart';
 import 'planner.dart';
+import 'run_snapshot.dart';
 import 'run_state.dart';
 import 'run_step.dart';
 import 'tool_registry.dart';
 
 /// One run of the agent, from prompt to final state.
 ///
-/// Listeners are told about every change. The rules are in ADR-001.
-class AgentRun extends ChangeNotifier {
+/// This class knows nothing about Flutter. The rules are in ADR-001.
+class AgentRun {
   AgentRun({
     required this.prompt,
     required this._planner,
@@ -46,6 +46,7 @@ class AgentRun extends ChangeNotifier {
   final GuardedExecutor _executor;
   late final PermissionGate _gate;
 
+  final _changes = StreamController<RunSnapshot>.broadcast();
   final _steps = <RunStep>[];
   final _observations = <Observation>[];
   final _activeTime = clock.stopwatch();
@@ -54,23 +55,23 @@ class AgentRun extends ChangeNotifier {
   Future<void> _lastStateSaved = Future.value();
   String? _lastFingerprint;
   int _identicalCalls = 0;
-  bool _disposed = false;
 
   RunState _state = RunState.idle;
-  RunState get state => _state;
-
-  List<RunStep> get steps => List.unmodifiable(_steps);
-
   ApprovalRequest? _pendingApproval;
-  ApprovalRequest? get pendingApproval => _pendingApproval;
-
-  /// The planner's answer, once the run is completed.
-  String? get finalAnswer => _finalAnswer;
   String? _finalAnswer;
-
-  /// Why the run failed or was aborted.
-  String? get stopReason => _stopReason;
   String? _stopReason;
+
+  /// Sends a snapshot after every change, until [close] is called.
+  Stream<RunSnapshot> get changes => _changes.stream;
+
+  RunSnapshot get snapshot => RunSnapshot(
+    prompt: prompt,
+    state: _state,
+    steps: _steps,
+    pendingApproval: _pendingApproval,
+    finalAnswer: _finalAnswer,
+    stopReason: _stopReason,
+  );
 
   /// Runs until a final state is reached. Can be called once.
   Future<void> start() async {
@@ -90,21 +91,30 @@ class AgentRun extends ChangeNotifier {
     }
   }
 
-  void approve() => _decide(_Answer.approved);
+  /// Does nothing unless [request] is the one that is waiting now.
+  void approve(ApprovalRequest request) {
+    if (identical(request, _pendingApproval)) _decide(_Answer.approved);
+  }
 
-  void reject() => _decide(_Answer.rejected);
+  /// Does nothing unless [request] is the one that is waiting now.
+  void reject(ApprovalRequest request) {
+    if (identical(request, _pendingApproval)) _decide(_Answer.rejected);
+  }
 
   /// Ends the run at once. A call that has already started cannot be recalled.
   void cancel() {
     if (_state != RunState.idle) _end(RunState.aborted, 'You stopped this run');
   }
 
+  /// Whether step [number] can be undone now.
+  bool canUndo(int number) => _state.isFinal && _steps[number - 1].canUndo;
+
   /// Reverses the change made in step [number], after the run has ended.
   ///
   /// Throws an [AuditWriteException] if the undo cannot be recorded.
   Future<ToolOutcome> undo(int number) async {
     final index = number - 1;
-    if (!_state.isFinal || !_steps[index].canUndo) {
+    if (!canUndo(number)) {
       throw StateError('Step $number cannot be undone now');
     }
     final outcome = await _executor.undo(_steps[index].entryId!);
@@ -119,11 +129,10 @@ class AgentRun extends ChangeNotifier {
     return outcome;
   }
 
-  @override
-  void dispose() {
-    _disposed = true;
+  /// Ends the run and the stream of changes.
+  void close() {
     cancel();
-    super.dispose();
+    unawaited(_changes.close());
   }
 
   Future<void> _loop() async {
@@ -174,7 +183,7 @@ class AgentRun extends ChangeNotifier {
         arguments: loggableJson(proposal.arguments),
       ),
     );
-    notifyListeners();
+    _notify();
 
     final decision = await _gate.submit(proposal);
     if (_state.isFinal) return;
@@ -293,7 +302,7 @@ class AgentRun extends ChangeNotifier {
 
   void _updateStep(int index, RunStep step) {
     _steps[index] = step;
-    notifyListeners();
+    _notify();
   }
 
   void _decide(_Answer answer) {
@@ -310,7 +319,7 @@ class AgentRun extends ChangeNotifier {
       throw StateError('A run cannot move from ${from.name} to ${next.name}');
     }
     _state = next;
-    notifyListeners();
+    _notify();
     // Both are queued at once, so a later state cannot get in between.
     await Future.wait([
       if (from == RunState.idle)
@@ -372,9 +381,9 @@ class AgentRun extends ChangeNotifier {
   static String _fingerprint(ToolProposal proposal) =>
       canonicalJson([proposal.toolName, loggableJson(proposal.arguments)]);
 
-  @override
-  void notifyListeners() {
-    if (!_disposed) super.notifyListeners();
+  /// A call can finish after the run is closed. The audit log still has it.
+  void _notify() {
+    if (!_changes.isClosed) _changes.add(snapshot);
   }
 }
 

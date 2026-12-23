@@ -1,74 +1,47 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/content_width.dart';
 import '../../core/audit/audit.dart';
 import '../agent_runtime/agent_runtime.dart';
 import '../runs/argument_list.dart';
+import 'log_cubit.dart';
 
 /// Shows every recorded run, newest first, and whether the log is intact.
-class LogScreen extends StatefulWidget {
-  const LogScreen({required this.auditLog, super.key});
-
-  final AuditLog auditLog;
-
-  @override
-  State<LogScreen> createState() => _LogScreenState();
-}
-
-class _LogScreenState extends State<LogScreen> {
-  late final Future<List<AuditEntry>> _entries = _load();
-
-  Future<List<AuditEntry>> _load() async {
-    final entries = await widget.auditLog.entries();
-    AuditLog.verifyChain(entries);
-    return entries;
-  }
+class LogScreen extends StatelessWidget {
+  const LogScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return FutureBuilder(
-      future: _entries,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return _Message(
-            snapshot.error is FormatException
-                ? 'The log no longer matches its own record. Someone or '
-                      'something changed it.'
-                : 'The log could not be read.',
-          );
-        }
-        final entries = snapshot.data;
-        if (entries == null) return const SizedBox.shrink();
-        if (entries.isEmpty) {
-          return const _Message(
-            'The log is empty. Start a task, and each step it takes appears '
-            'here.',
-          );
-        }
-
-        final runs = <TraceId, List<AuditEntry>>{};
-        for (final entry in entries) {
-          runs.putIfAbsent(entry.traceId, () => []).add(entry);
-        }
-        return ContentWidth(
+    return BlocBuilder<LogCubit, LogState>(
+      builder: (context, state) => switch (state) {
+        LogLoading() => const SizedBox.shrink(),
+        LogChanged() => const _Message(
+          'The log no longer matches its own record. Someone or something '
+          'changed it.',
+        ),
+        LogUnreadable() => const _Message('The log could not be read.'),
+        LogLoaded(entryCount: 0) => const _Message(
+          'The log is empty. Start a task, and each step it takes appears '
+          'here.',
+        ),
+        LogLoaded(:final entryCount, :final runs) => ContentWidth(
           child: ListView(
             padding: const EdgeInsets.only(top: 8, bottom: 32),
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                 child: Text(
-                  '${entries.length} entries. No changed entries found.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  '$entryCount entries. No changed entries found.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
-              for (final run in runs.values.toList().reversed)
-                _RunEntries(entries: run),
+              for (final run in runs) _RunEntries(entries: run),
             ],
           ),
-        );
+        ),
       },
     );
   }

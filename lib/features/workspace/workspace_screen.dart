@@ -1,19 +1,18 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/content_width.dart';
 import '../tools/tools.dart';
+import 'workspace_cubit.dart';
 
 /// Shows the data the tools work on, so that their effects can be checked.
 class WorkspaceScreen extends StatelessWidget {
-  const WorkspaceScreen({required this.workspace, super.key});
-
-  final Workspace workspace;
+  const WorkspaceScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: workspace,
-      builder: (context, _) => ContentWidth(
+    return BlocBuilder<WorkspaceCubit, WorkspaceData>(
+      builder: (context, workspace) => ContentWidth(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
           children: [

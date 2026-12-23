@@ -1,7 +1,12 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/log/log_cubit.dart';
 import '../features/log/log_screen.dart';
 import '../features/scenarios/scenario_list.dart';
+import '../features/workspace/workspace_cubit.dart';
 import '../features/workspace/workspace_screen.dart';
 import 'app_services.dart';
 
@@ -31,8 +36,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final wide = MediaQuery.sizeOf(context).width >= _railWidth;
     final page = switch (_index) {
       0 => ScenarioList(services: widget.services),
-      1 => WorkspaceScreen(workspace: widget.services.workspace),
-      _ => LogScreen(auditLog: widget.services.auditLog),
+      1 => BlocProvider(
+        create: (_) => WorkspaceCubit(widget.services.workspace),
+        child: const WorkspaceScreen(),
+      ),
+      _ => BlocProvider(
+        create: (_) {
+          final cubit = LogCubit(widget.services.auditLog);
+          unawaited(cubit.load());
+          return cubit;
+        },
+        child: const LogScreen(),
+      ),
     };
     return Scaffold(
       appBar: AppBar(title: const Text('StepGate')),

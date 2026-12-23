@@ -15,7 +15,13 @@ void main() {
       ..addDraft(to: ['Mara Lind'], subject: 'Hello', body: 'Hi')
       ..addSentMessage(const SentMessage(to: 'Theo', body: 'Hey'));
     await tester.pump();
+    await tester.pump();
     expect(find.text('Hello'), findsOneWidget);
     expect(find.text('To Theo'), findsOneWidget);
+
+    await tester.tapText('Tasks');
+    services.workspace.addDraft(to: ['Theo'], subject: 'Later', body: 'Hi');
+    await tester.tapText('Workspace');
+    expect(find.text('Later'), findsOneWidget);
   });
 }

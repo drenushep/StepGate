@@ -30,7 +30,8 @@ class _Harness {
       ]),
       auditLog: log,
       policy: policy,
-    )..addListener(() => states.add(run.state));
+    );
+    run.changes.listen((run) => _request = run.pendingApproval ?? _request);
   }
 
   final FakeAsync async;
@@ -38,7 +39,7 @@ class _Harness {
   final FakeWriteTool write;
   final external = FakeExternalTool();
   final store = FailingAuditStore();
-  final states = <RunState>[];
+  ApprovalRequest? _request;
   late final AuditLog log;
   late final AgentRun run;
 
@@ -48,6 +49,10 @@ class _Harness {
     action();
     async.flushMicrotasks();
   }
+
+  /// Answers the latest request, even if it is no longer waiting.
+  void approve() => run.approve(_request!);
+  void reject() => run.reject(_request!);
 
   List<AuditEntry> get entries {
     late List<AuditEntry> result;
@@ -78,24 +83,45 @@ void main() {
         ]),
       )..start();
 
-      expect(h.run.state, RunState.awaitingApproval);
-      expect(h.run.pendingApproval!.call.arguments, title);
+      expect(h.run.snapshot.state, RunState.awaitingApproval);
+      expect(h.run.snapshot.pendingApproval!.call.arguments, title);
       expect(h.write.calls, 0);
 
-      h.act(h.run.approve);
-      expect(h.run.state, RunState.completed);
-      expect(h.run.finalAnswer, 'Done');
-      expect(h.run.stopReason, isNull);
-      expect(h.run.pendingApproval, isNull);
+      h.act(h.approve);
+      expect(h.run.snapshot.state, RunState.completed);
+      expect(h.run.snapshot.finalAnswer, 'Done');
+      expect(h.run.snapshot.stopReason, isNull);
+      expect(h.run.snapshot.pendingApproval, isNull);
       expect(h.write.titles, ['Standup']);
       expect(
-        [for (final step in h.run.steps) step.status],
+        [for (final step in h.run.snapshot.steps) step.status],
         [StepStatus.succeeded, StepStatus.succeeded],
       );
       expect({for (final entry in h.entries) entry.traceId}, {h.run.traceId});
       expect(h.entries.first.event, AuditEvent.runStarted);
       expect(h.entries.first.data['prompt'], 'Plan a standup');
       expect(h.lastRecordedState, 'completed');
+    });
+  });
+
+  test('a late answer does not count for the next request', () {
+    fakeAsync((async) {
+      final h = _Harness(
+        async,
+        FakePlanner([
+          propose('create_event', title),
+          propose('send_message', {'text': 'Hello'}),
+        ]),
+      )..start();
+      final first = h.run.snapshot.pendingApproval!;
+      h
+        ..act(() => h.run.approve(first))
+        ..act(() => h.run.approve(first))
+        ..act(() => h.run.reject(first));
+
+      expect(h.run.snapshot.state, RunState.awaitingApproval);
+      expect(h.external.calls, 0);
+      h.run.close();
     });
   });
 
@@ -127,9 +153,9 @@ void main() {
           answer('Nothing booked'),
         ]),
       )..start();
-      h.act(h.run.reject);
+      h.act(h.reject);
 
-      expect(h.run.state, RunState.completed);
+      expect(h.run.snapshot.state, RunState.completed);
       expect(h.write.calls, 0);
       expect(
         [for (final o in h.planner.contexts.last.observations) o.kind],
@@ -150,7 +176,7 @@ void main() {
         read: FakeReadTool((_) => throw const ToolException('No access')),
       )..start();
 
-      expect(h.run.state, RunState.completed);
+      expect(h.run.snapshot.state, RunState.completed);
       expect(
         [for (final o in h.planner.contexts.last.observations) o.kind],
         [ObservationKind.failed, ObservationKind.refused],
@@ -170,8 +196,8 @@ void main() {
           read: read,
         )..start();
 
-        expect(h.run.state, RunState.failed);
-        expect(h.run.stopReason, contains('8 steps'));
+        expect(h.run.snapshot.state, RunState.failed);
+        expect(h.run.snapshot.stopReason, contains('8 steps'));
         expect(read.calls, 8);
         expect(h.planner.contexts, hasLength(9));
       });
@@ -187,7 +213,7 @@ void main() {
           ]),
         )..start();
 
-        expect(h.run.state, RunState.completed);
+        expect(h.run.snapshot.state, RunState.completed);
       });
     });
 
@@ -198,8 +224,8 @@ void main() {
           FakePlanner([for (var i = 0; i < 20; i++) propose('tool_$i', null)]),
         )..start();
 
-        expect(h.run.state, RunState.failed);
-        expect(h.run.steps, hasLength(8));
+        expect(h.run.snapshot.state, RunState.failed);
+        expect(h.run.snapshot.steps, hasLength(8));
       });
     });
 
@@ -212,8 +238,8 @@ void main() {
           read: read,
         )..start();
 
-        expect(h.run.state, RunState.failed);
-        expect(h.run.stopReason, contains('repeating'));
+        expect(h.run.snapshot.state, RunState.failed);
+        expect(h.run.snapshot.stopReason, contains('repeating'));
         expect(read.calls, 2);
       });
     });
@@ -225,11 +251,11 @@ void main() {
           FakePlanner([(_) => Completer<PlannerMove>().future]),
         )..start();
         async.elapse(const Duration(seconds: 29));
-        expect(h.run.state, RunState.planning);
+        expect(h.run.snapshot.state, RunState.planning);
         async.elapse(const Duration(seconds: 1));
 
-        expect(h.run.state, RunState.failed);
-        expect(h.run.stopReason, contains('planner'));
+        expect(h.run.snapshot.state, RunState.failed);
+        expect(h.run.snapshot.stopReason, contains('planner'));
       });
     });
 
@@ -248,13 +274,13 @@ void main() {
           ]),
         )..start();
         async.elapse(const Duration(minutes: 9));
-        h.act(h.run.approve);
+        h.act(h.approve);
         async.elapse(const Duration(seconds: 119));
-        expect(h.run.state, RunState.planning);
+        expect(h.run.snapshot.state, RunState.planning);
         async.elapse(const Duration(seconds: 1));
 
-        expect(h.run.state, RunState.failed);
-        expect(h.run.stopReason, contains('120 seconds'));
+        expect(h.run.snapshot.state, RunState.failed);
+        expect(h.run.snapshot.stopReason, contains('120 seconds'));
       });
     });
 
@@ -264,15 +290,15 @@ void main() {
           ..start();
         async.elapse(const Duration(minutes: 10));
 
-        expect(h.run.state, RunState.aborted);
-        expect(h.run.stopReason, contains('expired'));
-        expect(h.run.steps.single.status, StepStatus.stopped);
+        expect(h.run.snapshot.state, RunState.aborted);
+        expect(h.run.snapshot.stopReason, contains('expired'));
+        expect(h.run.snapshot.steps.single.status, StepStatus.stopped);
         expect(
           h.entries.map((entry) => entry.event),
           contains(AuditEvent.approvalExpired),
         );
 
-        h.act(h.run.approve);
+        h.act(h.approve);
         expect(h.write.calls, 0);
       });
     });
@@ -285,9 +311,9 @@ void main() {
           ..start();
         h
           ..act(h.run.cancel)
-          ..act(h.run.approve);
+          ..act(h.approve);
 
-        expect(h.run.state, RunState.aborted);
+        expect(h.run.snapshot.state, RunState.aborted);
         expect(h.write.calls, 0);
         expect(h.lastRecordedState, 'aborted');
       });
@@ -298,12 +324,11 @@ void main() {
         final h = _Harness(async, FakePlanner([propose('create_event', title)]))
           ..start();
         h.act(() {
-          h.run
-            ..approve()
-            ..cancel();
+          h.approve();
+          h.run.cancel();
         });
 
-        expect(h.run.state, RunState.aborted);
+        expect(h.run.snapshot.state, RunState.aborted);
         expect(h.write.calls, 0);
       });
     });
@@ -317,18 +342,18 @@ void main() {
           write: FakeWriteTool(onWrite: (_) => result.future),
         )..start();
         h
-          ..act(h.run.approve)
+          ..act(h.approve)
           ..act(h.run.cancel);
-        expect(h.run.state, RunState.aborted);
-        expect(h.run.steps.single.status, StepStatus.unknown);
+        expect(h.run.snapshot.state, RunState.aborted);
+        expect(h.run.snapshot.steps.single.status, StepStatus.unknown);
 
         h.act(
           () => result.complete(
             const WriteResult(output: {'count': 1}, undoData: {}),
           ),
         );
-        expect(h.run.state, RunState.aborted);
-        expect(h.run.steps.single.status, StepStatus.succeeded);
+        expect(h.run.snapshot.state, RunState.aborted);
+        expect(h.run.snapshot.steps.single.status, StepStatus.succeeded);
         expect(h.planner.contexts, hasLength(1));
       });
     });
@@ -345,13 +370,13 @@ void main() {
       });
     });
 
-    test('happens when the run is disposed', () {
+    test('happens when the run is closed', () {
       fakeAsync((async) {
         final h = _Harness(async, FakePlanner([propose('create_event', title)]))
           ..start();
-        h.act(h.run.dispose);
+        h.act(h.run.close);
 
-        expect(h.run.state, RunState.aborted);
+        expect(h.run.snapshot.state, RunState.aborted);
         expect(h.lastRecordedState, 'aborted');
         expect(async.pendingTimers, isEmpty);
       });
@@ -366,10 +391,10 @@ void main() {
           FakePlanner([propose('create_event', title), (_) => neverReached()]),
           write: FakeWriteTool(onWrite: (_) => throw StateError('crash')),
         )..start();
-        h.act(h.run.approve);
+        h.act(h.approve);
 
-        expect(h.run.state, RunState.failed);
-        expect(h.run.steps.single.status, StepStatus.unknown);
+        expect(h.run.snapshot.state, RunState.failed);
+        expect(h.run.snapshot.steps.single.status, StepStatus.unknown);
         expect(h.planner.contexts, hasLength(1));
       });
     });
@@ -381,7 +406,7 @@ void main() {
           FakePlanner([(_) async => throw StateError('crash')]),
         )..start();
 
-        expect(h.run.state, RunState.failed);
+        expect(h.run.snapshot.state, RunState.failed);
       });
     });
 
@@ -398,12 +423,11 @@ void main() {
             FakePlanner([propose('create_event', title), answer('Done')]),
           );
           h.store.failOn = {event};
-          h
-            ..start()
-            ..act(h.run.approve);
+          h.start();
+          if (h.run.snapshot.pendingApproval != null) h.act(h.approve);
 
-          expect(h.run.state, RunState.failed);
-          expect(h.run.stopReason, contains('audit log'));
+          expect(h.run.snapshot.state, RunState.failed);
+          expect(h.run.snapshot.stopReason, contains('audit log'));
           expect(h.write.calls, 0);
         });
       });
@@ -419,11 +443,11 @@ void main() {
         )..start();
         expect(h.run.undo(1), throwsStateError);
         h
-          ..act(h.run.approve)
+          ..act(h.approve)
           ..act(() => unawaited(h.run.undo(1)));
 
         expect(h.write.titles, isEmpty);
-        expect(h.run.steps.single.status, StepStatus.undone);
+        expect(h.run.snapshot.steps.single.status, StepStatus.undone);
         expect(h.run.undo(1), throwsStateError);
         async.flushMicrotasks();
       });
@@ -442,14 +466,14 @@ void main() {
           ),
         )..start();
         h
-          ..act(h.run.approve)
+          ..act(h.approve)
           ..act(() => unawaited(h.run.undo(1)));
-        expect(h.run.steps.single.message, 'Locked');
-        expect(h.run.steps.single.canUndo, isTrue);
+        expect(h.run.snapshot.steps.single.message, 'Locked');
+        expect(h.run.snapshot.steps.single.canUndo, isTrue);
 
         error = StateError('crash');
         h.act(() => unawaited(h.run.undo(1)));
-        expect(h.run.steps.single.status, StepStatus.unknown);
+        expect(h.run.snapshot.steps.single.status, StepStatus.unknown);
       });
     });
   });
@@ -462,8 +486,8 @@ void main() {
       )..start();
 
       expect(h.run.start(), throwsStateError);
-      h.act(h.run.approve);
-      expect(h.run.state, RunState.completed);
+      h.act(h.approve);
+      expect(h.run.snapshot.state, RunState.completed);
     });
   });
 

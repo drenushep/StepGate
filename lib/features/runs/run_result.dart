@@ -7,7 +7,7 @@ import '../agent_runtime/agent_runtime.dart';
 class RunResult extends StatelessWidget {
   const RunResult({required this.run, super.key});
 
-  final AgentRun run;
+  final RunSnapshot run;
 
   @override
   Widget build(BuildContext context) {

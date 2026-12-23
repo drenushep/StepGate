@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
 
 class Person {
   const Person({required this.name, required this.role, required this.team});
@@ -57,9 +57,23 @@ class SentMessage {
   final String body;
 }
 
+/// What is in the workspace at one moment.
+class WorkspaceData {
+  const WorkspaceData({
+    required this.events,
+    required this.drafts,
+    required this.outbox,
+  });
+
+  /// Earliest first.
+  final List<CalendarEvent> events;
+  final List<Draft> drafts;
+  final List<SentMessage> outbox;
+}
+
 /// Sample data for the tools to work on. It is kept in memory, so it starts
 /// fresh each time the app opens. All times are UTC.
-class Workspace extends ChangeNotifier {
+class Workspace {
   Workspace({
     required this.people,
     required this.notes,
@@ -124,16 +138,22 @@ class Workspace extends ChangeNotifier {
   /// Midnight at the start of the day the samples are about.
   final DateTime workday;
 
+  final _changes = StreamController<WorkspaceData>.broadcast();
   final List<CalendarEvent> _events;
   final _drafts = <Draft>[];
   final _outbox = <SentMessage>[];
   int _nextId;
 
-  /// Earliest first.
-  List<CalendarEvent> get events =>
-      _events.toList()..sort((a, b) => a.start.compareTo(b.start));
-  List<Draft> get drafts => List.unmodifiable(_drafts);
-  List<SentMessage> get outbox => List.unmodifiable(_outbox);
+  WorkspaceData get data => WorkspaceData(
+    events: List.unmodifiable(
+      _events.toList()..sort((a, b) => a.start.compareTo(b.start)),
+    ),
+    drafts: List.unmodifiable(_drafts),
+    outbox: List.unmodifiable(_outbox),
+  );
+
+  /// Sends the new data after every change.
+  Stream<WorkspaceData> get changes => _changes.stream;
 
   bool isFree(String person, DateTime from, DateTime to) => !_events.any(
     (event) => event.attendees.contains(person) && event.overlaps(from, to),
@@ -153,7 +173,7 @@ class Workspace extends ChangeNotifier {
       attendees: List.unmodifiable(attendees),
     );
     _events.add(event);
-    notifyListeners();
+    _changes.add(data);
     return event;
   }
 
@@ -169,13 +189,13 @@ class Workspace extends ChangeNotifier {
       body: body,
     );
     _drafts.add(draft);
-    notifyListeners();
+    _changes.add(data);
     return draft;
   }
 
   void addSentMessage(SentMessage message) {
     _outbox.add(message);
-    notifyListeners();
+    _changes.add(data);
   }
 
   /// Returns whether the event existed.
@@ -188,7 +208,7 @@ class Workspace extends ChangeNotifier {
     final index = items.indexWhere(matches);
     if (index < 0) return false;
     items.removeAt(index);
-    notifyListeners();
+    _changes.add(data);
     return true;
   }
 }

@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'home_screen.dart';
+import 'startup/startup_cubit.dart';
 import 'startup/startup_screen.dart';
 import 'theme/app_theme.dart';
 
@@ -16,9 +20,15 @@ class StepGateApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      home: StartupScreen(
-        openServices: openServices,
-        builder: (services) => HomeScreen(services: services),
+      home: BlocProvider(
+        create: (_) {
+          final cubit = StartupCubit(openServices);
+          unawaited(cubit.open());
+          return cubit;
+        },
+        child: StartupScreen(
+          builder: (services) => HomeScreen(services: services),
+        ),
       ),
     );
   }

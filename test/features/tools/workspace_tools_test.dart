@@ -91,10 +91,10 @@ void main() {
       'minutes': 45,
       'attendees': ['Mara Lind'],
     });
-    expect(workspace.events.last.title, 'Review');
+    expect(workspace.data.events.last.title, 'Review');
 
     await tool.undo(result.undoData);
-    expect(workspace.events, hasLength(2));
+    expect(workspace.data.events, hasLength(2));
     await expectLater(
       tool.undo(result.undoData),
       failsWith('The event no longer exists'),
@@ -111,7 +111,7 @@ void main() {
       }),
       failsWith('Mara Lind is not free at that time'),
     );
-    expect(workspace.events, hasLength(2));
+    expect(workspace.data.events, hasLength(2));
   });
 
   test('create_draft saves a draft and can undo it once', () async {
@@ -121,10 +121,10 @@ void main() {
       'subject': 'Hello',
       'body': 'Hi',
     });
-    expect(workspace.drafts.single.subject, 'Hello');
+    expect(workspace.data.drafts.single.subject, 'Hello');
 
     await tool.undo(result.undoData);
-    expect(workspace.drafts, isEmpty);
+    expect(workspace.data.drafts, isEmpty);
     await expectLater(
       tool.undo(result.undoData),
       failsWith('The draft no longer exists'),

@@ -37,7 +37,7 @@ lib/
     agent_runtime/      State machine, registry, permission gate, executor
     approvals/          Approval panel with the exact arguments
     log/                Audit log viewer
-    runs/               Run timeline
+    runs/               Run timeline and its Bloc
     scenarios/          Sample tasks and their scripted planners
     tools/              Tool types, schemas and sample tools
     workspace/          View of the sample data
@@ -46,6 +46,7 @@ lib/
 ## Design
 
 - [ADR-001: Tool permissions, run states and caps](docs/adr/ADR-001-tool-safety-policy.md)
+- [ADR-002: State management with Bloc](docs/adr/ADR-002-state-management-with-bloc.md)
 
 How the rules are enforced in code:
 
