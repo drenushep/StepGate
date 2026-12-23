@@ -66,6 +66,20 @@ void main() {
     expect(() => AuditLog.verifyChain([b, c]), throwsFormatException);
   });
 
+  test('refuses an entry that was rewritten with a valid hash', () async {
+    await log.append(trace, AuditEvent.approvalRejected);
+    final last = await log.append(trace, AuditEvent.callProposed);
+    final forged = AuditEntry.next(
+      previous: null,
+      at: now,
+      traceId: trace,
+      event: AuditEvent.approvalGranted,
+      data: const {},
+    );
+
+    expect(() => AuditLog.verifyChain([forged, last]), throwsFormatException);
+  });
+
   test('stays closed after a failed write', () async {
     final failing = FailingAuditStore();
     final log = await AuditLog.open(failing);
