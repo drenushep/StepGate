@@ -88,6 +88,16 @@ void main() {
     expect(await log.entries(), isEmpty);
   });
 
+  test('data that is not JSON is refused without closing the log', () async {
+    await expectLater(
+      log.append(trace, AuditEvent.callProposed, {'at': now}),
+      throwsArgumentError,
+    );
+    await log.append(trace, AuditEvent.callProposed);
+
+    expect(await log.entries(), hasLength(1));
+  });
+
   test('random trace IDs are 128-bit and differ', () {
     final a = TraceId.random();
 

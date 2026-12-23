@@ -24,6 +24,7 @@ enum AuditEvent {
   undoStarted,
   undoSucceeded,
   undoFailed,
+  undoOutcomeUnknown,
 }
 
 /// One line of the audit log.

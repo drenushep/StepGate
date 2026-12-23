@@ -41,7 +41,8 @@ class AuditLog {
   /// Stores one entry. Completes only once it is saved.
   ///
   /// After a failed write the end of the log is unknown, so every later append
-  /// fails too until the log is opened again.
+  /// fails too until the log is opened again. Data that is not JSON throws an
+  /// [ArgumentError] and leaves the log usable.
   Future<AuditEntry> append(
     TraceId traceId,
     AuditEvent event, [
@@ -67,14 +68,14 @@ class AuditLog {
     Map<String, Object?> data,
   ) async {
     if (_failure case final failure?) throw AuditWriteException(failure);
+    final entry = AuditEntry.next(
+      previous: _last,
+      at: _clock(),
+      traceId: traceId,
+      event: event,
+      data: data,
+    );
     try {
-      final entry = AuditEntry.next(
-        previous: _last,
-        at: _clock(),
-        traceId: traceId,
-        event: event,
-        data: data,
-      );
       await _store.append(entry);
       return _last = entry;
     } on Object catch (error) {
