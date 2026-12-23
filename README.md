@@ -4,23 +4,43 @@ A Flutter workflow agent that asks before it acts. Read-only tools run on their
 own. Anything that changes state waits for a person to approve it, and every
 step is written to an audit log.
 
-**Status:** early development. The tool registry, permission gate, guarded
-executor and audit log are built and tested. There is no planner, no real tool
-and no approval screen yet.
+![The approval panel, a finished run and the log](docs/images/screens.png)
+
+**Status:** early development. The app runs three sample tasks from start to
+finish. There is no CI and there are no benchmarks yet.
+
+- **No AI model is used.** The planners follow fixed scripts, so the demo works
+  offline and gives the same result every time. A model can be added behind the
+  same `Planner` interface.
+- **Sending is simulated.** Nothing leaves the device.
+- **The workspace is sample data.** It is kept in memory and resets when the app
+  restarts. The audit log is kept on Android and iOS, but not on web.
+
+## Sample tasks
+
+| Task | What it shows |
+| --- | --- |
+| Book a design review | Reads run at once, each change waits, and changes can be undone |
+| Read a poisoned note | The planner obeys an order hidden in a note, and the gate stops it |
+| Get stuck in a loop | The step cap ends a planner that never finishes |
 
 ## Structure
 
 ```text
 lib/
-  app/                  App shell, routing, permission settings
+  app/                  App shell, startup, theme
   core/
-    audit/              Append-only action log, trace IDs, rollback records
-    security/           Boundary filters for untrusted text, step and loop caps
-    telemetry/          Tool-call latency, failure and retry metrics
+    audit/              Append-only action log and trace IDs
+    security/           Run limits, frozen JSON, untrusted text
+    telemetry/          Planned: latency, failure and retry metrics
   features/
-    agent_runtime/      Tool registry, permission gate and executor
-    tools/              Typed tool connectors
-    approvals/          Approval and parameter preview UI
+    agent_runtime/      State machine, registry, permission gate, executor
+    approvals/          Approval panel with the exact arguments
+    log/                Audit log viewer
+    runs/               Run timeline
+    scenarios/          Sample tasks and their scripted planners
+    tools/              Tool types, schemas and sample tools
+    workspace/          View of the sample data
 ```
 
 ## Design
