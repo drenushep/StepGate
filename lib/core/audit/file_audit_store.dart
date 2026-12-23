@@ -47,4 +47,10 @@ class FileAuditStore implements AuditStore {
       await file.close();
     }
   }
+
+  /// Renames the file, so that a damaged log is kept but no longer used.
+  Future<void> setAside(DateTime now) async {
+    if (!await _file.exists()) return;
+    await _file.rename('${_file.path}.${now.millisecondsSinceEpoch}.old');
+  }
 }

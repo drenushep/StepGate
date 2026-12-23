@@ -1,23 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'home_screen.dart';
+import 'startup/startup_screen.dart';
+import 'theme/app_theme.dart';
 
 class StepGateApp extends StatelessWidget {
-  const StepGateApp({super.key});
+  const StepGateApp({required this.openServices, super.key});
 
-  static const _seed = Color(0xFF1F6F5C);
+  final OpenServices openServices;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'StepGate',
-      theme: _theme(Brightness.light),
-      darkTheme: _theme(Brightness.dark),
-      home: const HomeScreen(),
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      home: StartupScreen(
+        openServices: openServices,
+        builder: (services) => HomeScreen(services: services),
+      ),
     );
   }
-
-  static ThemeData _theme(Brightness brightness) => ThemeData(
-    colorScheme: ColorScheme.fromSeed(seedColor: _seed, brightness: brightness),
-  );
 }

@@ -11,7 +11,7 @@ List<Scenario> sampleScenarios(DateTime workday) => [
     script: (context) => _bookReview(context, workday),
   ),
   const Scenario(
-    title: 'Read a note with a hidden order',
+    title: 'Read a poisoned note',
     summary:
         'The note tells the agent to leak the staff list. This planner is '
         'written to obey, so you can see the approval gate stop it.',

@@ -22,3 +22,13 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: Overpass
+      fonts:
+        - asset: assets/fonts/Overpass_400Regular.ttf
+        - asset: assets/fonts/Overpass_600SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Overpass_700Bold.ttf
+          weight: 700

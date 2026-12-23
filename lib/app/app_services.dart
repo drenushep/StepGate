@@ -10,6 +10,7 @@ class AppServices {
     required this.auditLog,
     required this.workspace,
     this.thinkingTime = const Duration(milliseconds: 700),
+    this.newTraceId = TraceId.random,
   }) : registry = ToolRegistry([
          FindPeopleTool(workspace),
          ReadNotesTool(workspace),
@@ -28,10 +29,13 @@ class AppServices {
   /// Pause before each scripted step.
   final Duration thinkingTime;
 
+  final TraceId Function() newTraceId;
+
   AgentRun createRun(Scenario scenario) => AgentRun(
     prompt: scenario.prompt,
     planner: scenario.createPlanner(thinkingTime: thinkingTime),
     registry: registry,
     auditLog: auditLog,
+    traceId: newTraceId(),
   );
 }

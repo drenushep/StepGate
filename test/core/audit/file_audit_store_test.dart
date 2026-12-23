@@ -59,4 +59,13 @@ void main() {
     final reopened = await AuditLog.open(FileAuditStore(file));
     expect(await reopened.entries(), hasLength(3));
   });
+
+  test('a log that is set aside is kept as another file', () async {
+    final old = await file.readAsString();
+    await FileAuditStore(file).setAside(DateTime.utc(2026));
+
+    expect(await FileAuditStore(file).readAll(), isEmpty);
+    expect(await File(directory.listSync().single.path).readAsString(), old);
+    await FileAuditStore(file).setAside(DateTime.utc(2026));
+  });
 }
