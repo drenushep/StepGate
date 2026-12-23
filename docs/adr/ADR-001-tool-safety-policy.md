@@ -1,6 +1,6 @@
 # ADR-001: Tool permissions, run states and caps
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-23
 
 ## Context
