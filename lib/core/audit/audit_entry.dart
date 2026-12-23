@@ -6,6 +6,8 @@ import '../security/canonical_json.dart';
 import 'trace_id.dart';
 
 enum AuditEvent {
+  runStarted,
+  stateChanged,
   callProposed,
   callRefused,
   approvalRequested,

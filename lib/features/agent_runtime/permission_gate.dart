@@ -50,6 +50,8 @@ class ExecutionPermit {
   final ToolCall _call;
   bool _used = false;
 
+  ToolTier get tier => _call.tool.tier;
+
   /// Uses up the permit and returns its call.
   ToolCall redeem() {
     if (_used) throw StateError('This permit was already used');
@@ -115,10 +117,16 @@ class PermissionGate {
     await _record(AuditEvent.approvalRejected, request.callId);
   }
 
+  /// Ends the wait without a decision.
+  Future<void> expire(ApprovalRequest request) async {
+    _release(request);
+    await _record(AuditEvent.approvalExpired, request.callId);
+  }
+
   Future<GateDecision> _decide(ToolProposal proposal) async {
     final proposed = await _auditLog.append(traceId, AuditEvent.callProposed, {
       'tool': proposal.toolName,
-      'arguments': _loggable(proposal.arguments),
+      'arguments': loggableJson(proposal.arguments),
       'plannerNote': proposal.plannerNote,
     });
     final callId = proposed.sequence;
@@ -153,16 +161,20 @@ class PermissionGate {
     return CallRefused(reason);
   }
 
-  /// Ends the wait for [request], so a second tap cannot decide it again.
   Future<void> _close(ApprovalRequest request) async {
+    if (!_clock().isBefore(request.expiresAt)) {
+      await expire(request);
+      throw const ApprovalExpiredException();
+    }
+    _release(request);
+  }
+
+  /// Runs before anything is awaited, so a second tap cannot decide again.
+  void _release(ApprovalRequest request) {
     if (!identical(request, _pending)) {
       throw StateError('This request is not waiting for a decision');
     }
     _pending = null;
-    if (!_clock().isBefore(request.expiresAt)) {
-      await _record(AuditEvent.approvalExpired, request.callId);
-      throw const ApprovalExpiredException();
-    }
   }
 
   Future<void> _record(
@@ -171,13 +183,5 @@ class PermissionGate {
     Map<String, Object?> data = const {},
   ]) async {
     await _auditLog.append(traceId, event, {'callId': callId, ...data});
-  }
-
-  static Object? _loggable(Object? arguments) {
-    try {
-      return frozenJson(arguments);
-    } on ArgumentError {
-      return 'Not JSON: ${arguments.runtimeType}';
-    }
   }
 }

@@ -3,3 +3,4 @@ library;
 
 export 'canonical_json.dart';
 export 'run_policy.dart';
+export 'untrusted_text.dart';

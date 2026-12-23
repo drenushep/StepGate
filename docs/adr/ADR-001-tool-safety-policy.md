@@ -53,6 +53,7 @@ stateDiagram-v2
     awaiting_approval --> executing_tool: approved
     awaiting_approval --> planning: rejected
     awaiting_approval --> aborted: cancelled or expired
+    awaiting_approval --> failed: audit failure
     executing_tool --> planning: result or known error
     executing_tool --> failed: outcome unknown, run time cap or audit failure
     planning --> aborted: cancelled

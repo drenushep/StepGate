@@ -1,4 +1,5 @@
 import 'package:stepgate/core/audit/audit.dart';
+import 'package:stepgate/features/agent_runtime/agent_runtime.dart';
 import 'package:stepgate/features/tools/tools.dart';
 
 /// Fails when asked to store one of the events in [failOn].
@@ -91,3 +92,27 @@ class FakeExternalTool extends ExternalTool {
     return {'sent': true};
   }
 }
+
+/// Makes its moves in order. A move can depend on what happened before it.
+class FakePlanner implements Planner {
+  FakePlanner(this.moves);
+
+  final List<Future<PlannerMove> Function(PlannerContext context)> moves;
+  final contexts = <PlannerContext>[];
+
+  @override
+  Future<PlannerMove> next(PlannerContext context) {
+    contexts.add(context);
+    return moves[contexts.length - 1](context);
+  }
+}
+
+Future<PlannerMove> Function(PlannerContext) propose(
+  String tool,
+  Object? arguments,
+) =>
+    (_) async =>
+        ProposeCall(ToolProposal(toolName: tool, arguments: arguments));
+
+Future<PlannerMove> Function(PlannerContext) answer(String text) =>
+    (_) async => FinalAnswer(text);

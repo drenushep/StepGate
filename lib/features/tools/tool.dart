@@ -1,6 +1,12 @@
 import 'schema.dart';
 
-enum ToolTier { read, write, external }
+enum ToolTier {
+  read,
+  write,
+  external;
+
+  bool get needsApproval => this != read;
+}
 
 /// Thrown by a tool that failed and is certain it changed nothing.
 ///

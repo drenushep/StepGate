@@ -25,6 +25,15 @@ String _stringKey(Object? key) => key is String
     ? key
     : throw ArgumentError.value(key, 'key', 'is not a string');
 
+/// Like [frozenJson], but describes data that is not JSON instead of throwing.
+Object? loggableJson(Object? value) {
+  try {
+    return frozenJson(value);
+  } on ArgumentError {
+    return 'Not JSON: ${value.runtimeType}';
+  }
+}
+
 Object? _sorted(Object? value) => switch (value) {
   Map<String, Object?>() => {
     for (final key in value.keys.toList()..sort()) key: _sorted(value[key]),
